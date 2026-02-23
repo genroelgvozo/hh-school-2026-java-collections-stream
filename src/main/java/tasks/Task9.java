@@ -13,6 +13,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import static java.util.stream.Collectors.toList;
+
 /*
 Далее вы увидите код, который специально написан максимально плохо.
 Постарайтесь без ругани привести его в надлежащий вид
@@ -21,75 +23,61 @@ P.P.S Здесь ваши правки необходимо прокоммент
  */
 public class Task9 {
 
-  private long count;
 
   // Костыль, эластик всегда выдает в топе "фальшивую персону".
   // Конвертируем начиная со второй
   public List<String> getNames(List<Person> persons) {
-    if (persons.size() == 0) {
-      return Collections.emptyList();
-    }
-    persons.remove(0);
-    return persons.stream().map(Person::firstName).collect(Collectors.toList());
+    return persons.stream()
+            .skip(1) // изменение входного параметра показалось мне лишним, учитывая, что есть skip
+            .map(Person::firstName)
+            .toList();
   }
 
   // Зачем-то нужны различные имена этих же персон (без учета фальшивой разумеется)
   public Set<String> getDifferentNames(List<Person> persons) {
-    return getNames(persons).stream().distinct().collect(Collectors.toSet());
+    return new HashSet<>(getNames(persons)); // был distinct, но Set уже уберет дубликаты +
+    // и в стриме не было смысла, ибо есть конструктор сета, что может сделать множество на основе листа
   }
 
   // Тут фронтовая логика, делаем за них работу - склеиваем ФИО
   public String convertPersonToString(Person person) {
-    String result = "";
-    if (person.secondName() != null) {
-      result += person.secondName();
-    }
-
-    if (person.firstName() != null) {
-      result += " " + person.firstName();
-    }
-
-    if (person.secondName() != null) {
-      result += " " + person.secondName();
-    }
-    return result;
+    return Stream.of(person.secondName(), person.firstName(), person.middleName()) // изменил 2ой secondName на middleName, а также в целом изменил реализацию из-за того, что могут возникнуть лишние пробелы
+            .filter(s -> s != null && !s.isBlank())
+            .collect(Collectors.joining(" "));
   }
 
   // словарь id персоны -> ее имя
   public Map<Integer, String> getPersonNames(Collection<Person> persons) {
-    Map<Integer, String> map = new HashMap<>(1);
-    for (Person person : persons) {
-      if (!map.containsKey(person.id())) {
-        map.put(person.id(), convertPersonToString(person));
-      }
-    }
-    return map;
+    // Ставить capacity = 1 не имело вообще никакого смысла.
+    // Проверка на containsKey тоже была лишней, ибо все равно значение пары либо изменится, либо нет.
+    // В итоге использовал стримы
+    return persons.stream()
+            .collect(Collectors.toMap(
+                    Person::id,
+                    this::convertPersonToString,
+                    (existing, replacement) -> replacement
+            ));
   }
 
   // есть ли совпадающие в двух коллекциях персоны?
   public boolean hasSamePersons(Collection<Person> persons1, Collection<Person> persons2) {
-    boolean has = false;
-    for (Person person1 : persons1) {
-      for (Person person2 : persons2) {
-        if (person1.equals(person2)) {
-          has = true;
-        }
-      }
-    }
-    return has;
+    Set<Person> set = new HashSet<>(persons1); // Создаем множество из persons1, избавляясь от дубликатов (хотя это для нас не так важно. O(n)
+    return persons2.stream().anyMatch(set::contains);
   }
 
   // Посчитать число четных чисел
-  public long countEven(Stream<Integer> numbers) {
-    count = 0;
-    numbers.filter(num -> num % 2 == 0).forEach(num -> count++);
-    return count;
+  public long countEven(List<Integer> numbers) { // Принимаемая на вход стрима до редактирования кажется неудобной в использовании
+    // Также нет смысла использовать поле count. Его я вообще убрал, ибо он больше нигде не нужен
+    return numbers.stream().filter(n -> n % 2 == 0).count();
   }
 
   // Загадка - объясните почему assert тут всегда верен
-  // Пояснение в чем соль - мы перетасовали числа, обернули в HashSet, а toString() у него вернул их в сортированном порядке
+  // Пояснение в чем соль - мы перетасовали числа, обернули в HashSet,
+  // а toString() у него вернул их в сортированном порядке
   void listVsSet() {
-    List<Integer> integers = IntStream.rangeClosed(1, 10000).boxed().collect(Collectors.toList());
+    // Так как множество основано на Map, где все значения сета - ключи в мапе, все числа, что были переданы туда (от 1 до 10000) будет прохэшированы.
+    // А так как у Integer хэш код - само число, все эти числа попадут последовательно в бакеты, как будто они отсортированы, хотя это просто совпадение.
+    List<Integer> integers = IntStream.rangeClosed(1, 10000).boxed().collect(toList());
     List<Integer> snapshot = new ArrayList<>(integers);
     Collections.shuffle(integers);
     Set<Integer> set = new HashSet<>(integers);
